@@ -91,7 +91,7 @@ func (s *Server) handleCheckout(w http.ResponseWriter, r *http.Request) {
 	reference := newPaystackReference(order.ID)
 	callback := strings.TrimRight(s.cfg.FrontendOrigin, "/") + fmt.Sprintf("/orders/%d", order.ID)
 	init, err := s.paystack.Initialize(r.Context(), paystack.InitRequest{
-		Email:         user.Email,
+		Email:         paystackEmail(user),
 		AmountPesewas: order.TotalPesewas,
 		Reference:     reference,
 		CallbackURL:   callback,
@@ -120,6 +120,20 @@ func (s *Server) cancelDangling(r *http.Request, orderID int64) {
 }
 
 // newPaystackReference builds a unique, human-traceable reference for an order.
+// paystackGuestEmailDomain is what guests' synthetic addresses are rewritten to
+// when talking to Paystack. Guest accounts store a non-routable
+// @guest.coffeemug.local address (see httpapi guestEmailDomain), but Paystack's
+// Initialize rejects non-real TLDs with invalid_email_address, so the payment
+// call needs a format-valid stand-in. Stored user data is never changed.
+const paystackGuestEmailDomain = "guest.coffeemug.shop"
+
+func paystackEmail(u *store.User) string {
+	if !u.IsGuest {
+		return u.Email
+	}
+	return fmt.Sprintf("guest-%d@%s", u.ID, paystackGuestEmailDomain)
+}
+
 func newPaystackReference(orderID int64) string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
