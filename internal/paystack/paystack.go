@@ -44,10 +44,13 @@ type InitRequest struct {
 	CallbackURL   string
 }
 
-// InitResult is what the frontend needs after checkout: where to send the
-// browser, and the reference that anchors the webhook.
+// InitResult is what the frontend needs after checkout: the reference that
+// anchors the webhook, plus two ways to collect payment — the hosted
+// AuthorizationURL (full-page redirect) and the AccessCode, which drives the
+// on-page Paystack inline popup (popup.resumeTransaction(access_code)).
 type InitResult struct {
 	AuthorizationURL string
+	AccessCode       string
 	Reference        string
 }
 
@@ -71,6 +74,7 @@ func (c *Client) Initialize(ctx context.Context, req InitRequest) (*InitResult, 
 		Message string `json:"message"`
 		Data    struct {
 			AuthorizationURL string `json:"authorization_url"`
+			AccessCode       string `json:"access_code"`
 			Reference        string `json:"reference"`
 		} `json:"data"`
 	}
@@ -82,6 +86,7 @@ func (c *Client) Initialize(ctx context.Context, req InitRequest) (*InitResult, 
 	}
 	return &InitResult{
 		AuthorizationURL: out.Data.AuthorizationURL,
+		AccessCode:       out.Data.AccessCode,
 		Reference:        out.Data.Reference,
 	}, nil
 }

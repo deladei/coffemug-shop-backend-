@@ -84,6 +84,9 @@ func TestInitialize_Success(t *testing.T) {
 	if res.AuthorizationURL != "https://paystack/checkout/abc" {
 		t.Errorf("AuthorizationURL = %q", res.AuthorizationURL)
 	}
+	if res.AccessCode != "ac" {
+		t.Errorf("AccessCode = %q", res.AccessCode)
+	}
 	if res.Reference != "ref_xyz" {
 		t.Errorf("Reference = %q", res.Reference)
 	}

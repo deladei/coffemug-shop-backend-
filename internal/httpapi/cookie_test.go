@@ -3,11 +3,24 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"coffeemug/backend/internal/config"
 )
+
+// hasPartitioned reports whether any Set-Cookie header on the response carries
+// the Partitioned (CHIPS) attribute. Go 1.22's cookie parser has no Partitioned
+// field, so the raw header is scanned instead of the parsed *http.Cookie.
+func hasPartitioned(rec *httptest.ResponseRecorder) bool {
+	for _, h := range rec.Header().Values("Set-Cookie") {
+		if strings.Contains(h, "Partitioned") {
+			return true
+		}
+	}
+	return false
+}
 
 // refreshCookie extracts the refresh cookie from a recorded response.
 func refreshCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
@@ -50,6 +63,12 @@ func TestRefreshCookieAttributes(t *testing.T) {
 			if !c.HttpOnly {
 				t.Error("set: HttpOnly = false, want true")
 			}
+			// Cross-origin (Secure) cookies must be Partitioned so browsers that
+			// block third-party cookies still send them on the refresh XHR;
+			// same-site dev cookies must not be (Partitioned needs Secure).
+			if got := hasPartitioned(rec); got != tc.cookieSecure {
+				t.Errorf("set: Partitioned = %v, want %v", got, tc.cookieSecure)
+			}
 
 			rec = httptest.NewRecorder()
 			s.clearRefreshCookie(rec)
@@ -62,6 +81,11 @@ func TestRefreshCookieAttributes(t *testing.T) {
 			}
 			if c.MaxAge >= 0 {
 				t.Errorf("clear: MaxAge = %d, want negative (delete)", c.MaxAge)
+			}
+			// The clearing cookie must match attributes or the browser won't
+			// treat it as the same cookie and the deletion is ignored.
+			if got := hasPartitioned(rec); got != tc.cookieSecure {
+				t.Errorf("clear: Partitioned = %v, want %v", got, tc.cookieSecure)
 			}
 		})
 	}
