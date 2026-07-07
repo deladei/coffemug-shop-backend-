@@ -63,8 +63,11 @@ Build this as an interceptor once. Every screen below assumes it exists.
 ### 2.5 Checkout
 - **Powered by:** `POST /checkout {fulfilment, address?, phone?, idempotency_key?, points_to_redeem?}`. **Auth:** Bearer.
 - **Send:** `fulfilment` is `"pickup"` or `"delivery"`. For delivery, `address` and `phone` are **required** (backend rejects otherwise). Generate a UUID `idempotency_key` per checkout attempt and reuse it on retry of the *same* attempt. `points_to_redeem` is optional (omit or `0` for none) — see loyalty below.
-- **Receives:** `201 {order, authorization_url}`. The returned `order` carries `discount_pesewas` (points applied) and the discounted `total_pesewas`; that total is exactly what Paystack will charge.
-- **Then:** redirect the browser to `authorization_url` (Paystack's hosted page). Do **not** build a card form — card entry is entirely on Paystack's domain.
+- **Receives:** `201 {order, authorization_url, access_code}`. The returned `order` carries `discount_pesewas` (points applied) and the discounted `total_pesewas`; that total is exactly what Paystack will charge.
+- **Then, pick one payment surface:**
+  - *Inline popup (preferred)* — load Paystack inline JS and call `new PaystackPop().resumeTransaction(access_code, { onSuccess, onCancel })`. The customer pays without leaving the storefront. Amount/currency are fixed server-side, so nothing money-related is sent from the browser.
+  - *Hosted redirect (fallback)* — send the browser to `authorization_url` (Paystack's hosted page).
+- Either way, do **not** build a card form — card entry is entirely on Paystack's domain, and the order only becomes `paid` when Paystack's webhook reaches the backend (never from an `onSuccess` callback).
 - **States to build:**
   - *Delivery fee* — when the user toggles to delivery, show the flat fee (the order's `delivery_fee_pesewas`) added to the total. The fee is a backend config value; read it from the returned order, do not hardcode it.
   - *Points applied* — if `points_to_redeem` was sent, show `discount_pesewas` as a line and the reduced `total_pesewas`.

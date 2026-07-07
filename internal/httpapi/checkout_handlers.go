@@ -24,8 +24,12 @@ type checkoutRequest struct {
 }
 
 type checkoutResponse struct {
-	Order            *store.Order `json:"order"`
-	AuthorizationURL string       `json:"authorization_url"`
+	Order *store.Order `json:"order"`
+	// AuthorizationURL is Paystack's hosted checkout page (full-page redirect
+	// fallback). AccessCode drives the on-page inline popup, which the frontend
+	// prefers so the customer never leaves the storefront.
+	AuthorizationURL string `json:"authorization_url"`
+	AccessCode       string `json:"access_code"`
 }
 
 // handleCheckout turns the cart into a pending order, then initializes payment
@@ -108,7 +112,11 @@ func (s *Server) handleCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	order.PaystackReference = &init.Reference
-	writeJSON(w, http.StatusCreated, checkoutResponse{Order: order, AuthorizationURL: init.AuthorizationURL})
+	writeJSON(w, http.StatusCreated, checkoutResponse{
+		Order:            order,
+		AuthorizationURL: init.AuthorizationURL,
+		AccessCode:       init.AccessCode,
+	})
 }
 
 // cancelDangling cancels an order whose payment could not be initialized. The
