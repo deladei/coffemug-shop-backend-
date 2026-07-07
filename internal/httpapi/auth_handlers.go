@@ -349,7 +349,7 @@ func (s *Server) issueSession(w http.ResponseWriter, r *http.Request, userID int
 }
 
 func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, expires time.Time) {
-	http.SetCookie(w, &http.Cookie{
+	s.writeRefreshCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    value,
 		Path:     "/api/v1/auth",
@@ -364,7 +364,7 @@ func (s *Server) setRefreshCookie(w http.ResponseWriter, value string, expires t
 }
 
 func (s *Server) clearRefreshCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+	s.writeRefreshCookie(w, &http.Cookie{
 		Name:     refreshCookieName,
 		Value:    "",
 		Path:     "/api/v1/auth",
@@ -373,6 +373,25 @@ func (s *Server) clearRefreshCookie(w http.ResponseWriter) {
 		SameSite: s.cookieSameSite(),
 		Secure:   s.cfg.CookieSecure,
 	})
+}
+
+// writeRefreshCookie serialises c and, on a cross-origin deployment
+// (CookieSecure), appends the Partitioned attribute (CHIPS). Browsers now block
+// third-party cookies by default, so a SameSite=None cookie the API sets on a
+// domain different from the frontend's is dropped on the cross-site refresh XHR
+// unless it is partitioned to the top-level site — the exact "logs in, then
+// every refresh 401s" failure. Go 1.22's http.Cookie has no Partitioned field,
+// so the attribute is appended to the rendered Set-Cookie header directly.
+// Partitioned is only valid alongside Secure, so it is gated on CookieSecure.
+func (s *Server) writeRefreshCookie(w http.ResponseWriter, c *http.Cookie) {
+	v := c.String()
+	if v == "" {
+		return
+	}
+	if s.cfg.CookieSecure {
+		v += "; Partitioned"
+	}
+	w.Header().Add("Set-Cookie", v)
 }
 
 // cookieSameSite pairs None with Secure: SameSite=None is only valid on a
